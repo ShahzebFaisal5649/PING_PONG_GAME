@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>PONG ULTRA</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@400;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- ═══════════════ MAIN MENU ═══════════════ -->
+<div id="menu-screen" class="screen active">
+    <canvas id="menu-bg-canvas"></canvas>
+    <div class="menu-content">
+
+        <div class="game-logo">
+            <span class="logo-pong">PONG</span>
+            <span class="logo-ultra">ULTRA</span>
+            <div class="logo-tagline">Arcade Edition</div>
+        </div>
+
+        <div class="menu-panel">
+
+            <div class="menu-section">
+                <div class="menu-label">GAME MODE</div>
+                <div class="option-group" id="mode-group">
+                    <button class="opt-btn active" data-value="1p">&#x1F916; VS CPU</button>
+                    <button class="opt-btn" data-value="2p">&#x1F46B; 2 PLAYERS</button>
+                </div>
+            </div>
+
+            <div class="menu-section" id="difficulty-section">
+                <div class="menu-label">DIFFICULTY</div>
+                <div class="option-group" id="diff-group">
+                    <button class="opt-btn diff-btn" data-value="easy">EASY</button>
+                    <button class="opt-btn diff-btn active" data-value="medium">MEDIUM</button>
+                    <button class="opt-btn diff-btn" data-value="hard">HARD</button>
+                    <button class="opt-btn diff-btn" data-value="insane">INSANE</button>
+                </div>
+            </div>
+
+            <div class="menu-section">
+                <div class="menu-label">WIN SCORE</div>
+                <div class="option-group" id="score-limit-group">
+                    <button class="opt-btn" data-value="3">3</button>
+                    <button class="opt-btn" data-value="5">5</button>
+                    <button class="opt-btn active" data-value="7">7</button>
+                    <button class="opt-btn" data-value="10">10</button>
+                </div>
+            </div>
+
+            <div class="menu-section">
+                <div class="menu-label">THEME</div>
+                <div class="option-group" id="theme-group">
+                    <button class="opt-btn theme-opt active" data-value="neon">NEON</button>
+                    <button class="opt-btn theme-opt" data-value="retro">RETRO</button>
+                    <button class="opt-btn theme-opt" data-value="matrix">MATRIX</button>
+                    <button class="opt-btn theme-opt" data-value="gold">GOLD</button>
+                </div>
+            </div>
+
+            <button id="btn-play" class="play-btn">&#x25B6; PLAY</button>
+
+            <div id="best-score-display" class="best-score"></div>
+        </div>
+
+        <div class="controls-hint">
+            <div class="hint-col">
+                <div class="hint-title">PLAYER 1</div>
+                <div>Mouse / Touch</div>
+                <div>W &nbsp;/&nbsp; S</div>
+            </div>
+            <div class="hint-divider"></div>
+            <div class="hint-col">
+                <div class="hint-title">PLAYER 2</div>
+                <div>&#x2191; / &#x2193; Arrow Keys</div>
+            </div>
+            <div class="hint-divider"></div>
+            <div class="hint-col">
+                <div class="hint-title">GLOBAL</div>
+                <div>SPACE / ESC = Pause</div>
+            </div>
+        </div>
+
+    </div>
+</div>
+
+<!-- ═══════════════ GAME SCREEN ═══════════════ -->
+<div id="game-screen" class="screen">
+
+    <!-- Top HUD -->
+    <div id="hud-top">
+        <div class="player-hud" id="p1-hud">
+            <div class="player-name" id="p1-name">PLAYER 1</div>
+            <div class="player-score" id="score-left">0</div>
+            <div class="score-pips" id="pips-left"></div>
+        </div>
+
+        <div class="hud-center">
+            <div id="status-text"></div>
+            <div id="fps-counter"></div>
+        </div>
+
+        <div class="player-hud right-hud" id="p2-hud">
+            <div class="player-name" id="p2-name">CPU</div>
+            <div class="player-score" id="score-right">0</div>
+            <div class="score-pips" id="pips-right"></div>
+        </div>
+    </div>
+
+    <!-- Canvas -->
+    <div id="canvas-container">
+        <canvas id="pong" width="900" height="540"></canvas>
+
+        <!-- Power-up timer bar -->
+        <div id="powerup-bar-wrap">
+            <span id="powerup-bar-label"></span>
+            <div id="powerup-bar-track">
+                <div id="powerup-bar-fill"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom HUD -->
+    <div id="hud-bottom">
+        <div id="combo-display"></div>
+        <div id="achievement-popup"></div>
+        <div class="hud-controls">
+            <button id="btn-sound" class="hud-icon-btn" title="Toggle Sound">&#x1F50A;</button>
+            <button id="btn-pause-hud" class="hud-icon-btn" title="Pause (ESC)">&#x23F8;</button>
+            <button id="btn-to-menu" class="hud-icon-btn" title="Main Menu">&#x2302;</button>
+        </div>
+    </div>
+</div>
+
+<!-- ═══════════════ PAUSE OVERLAY ═══════════════ -->
+<div id="pause-overlay" class="game-overlay" style="display:none">
+    <div class="overlay-box">
+        <div class="overlay-title">PAUSED</div>
+        <button class="overlay-btn primary-btn" id="btn-resume">&#x25B6; RESUME</button>
+        <button class="overlay-btn" id="btn-restart">&#x21BA; RESTART</button>
+        <button class="overlay-btn" id="btn-pause-to-menu">&#x2302; MAIN MENU</button>
+    </div>
+</div>
+
+<!-- ═══════════════ GAME OVER OVERLAY ═══════════════ -->
+<div id="gameover-overlay" class="game-overlay" style="display:none">
+    <div class="overlay-box gameover-box">
+        <div class="overlay-title" id="winner-title"></div>
+        <div class="final-score-display" id="final-scores"></div>
+        <div id="new-record-badge" style="display:none">&#x1F3C6; NEW RECORD!</div>
+        <button class="overlay-btn primary-btn" id="btn-play-again">&#x25B6; PLAY AGAIN</button>
+        <button class="overlay-btn" id="btn-gameover-to-menu">&#x2302; MAIN MENU</button>
+    </div>
+</div>
+
+<script src="game.js"></script>
+</body>
+</html>
