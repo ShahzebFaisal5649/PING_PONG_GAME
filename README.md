@@ -6,7 +6,7 @@ A fully-featured, industry-level Pong game built with **vanilla HTML, CSS, and C
 
 ## 🌐 Live Demo
 
-[**Play Now →**](https://ShahzebFaisal5649.github.io/Pong-Game-Ultra)
+[**Play Now →**](https://ShahzebFaisal5649.github.io/PING_PONG_GAME)
 
 ---
 
@@ -58,8 +58,8 @@ A fully-featured, industry-level Pong game built with **vanilla HTML, CSS, and C
 No build step required — just open `index.html` in any modern browser.
 
 ```bash
-git clone https://github.com/ShahzebFaisal5649/Pong-Game-Ultra.git
-cd Pong-Game-Ultra
+git clone https://github.com/ShahzebFaisal5649/PING_PONG_GAME.git
+cd PING_PONG_GAME
 # Open index.html in your browser
 start index.html        # Windows
 open index.html         # macOS
