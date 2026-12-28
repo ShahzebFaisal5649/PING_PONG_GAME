@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pong Ultra - table tennis in three dimensions</title>
+  <meta name="description" content="Pong on a 3D table: quick matches, two players, a knockout circuit, a daily challenge, medals, match analysis and leaderboards.">
+  <meta name="theme-color" content="#111411">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23151815'/><rect x='6' y='8' width='4' height='14' fill='%23f2efe6'/><circle cx='20' cy='17' r='5' fill='%23ee7b2d'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="importmap">
+    { "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.min.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+    } }
+  </script>
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" onclick="event.preventDefault(); document.getElementById('main').focus()">Skip to content</a>
+  <header class="top">
+    <a class="logo" href="#/">Pong <span>Ultra</span></a>
+    <button type="button" id="menu" aria-expanded="false" aria-controls="nav">Menu</button>
+    <nav id="nav" aria-label="Main">
+      <a href="#/play">Play</a>
+      <a href="#/circuit">Circuit</a>
+      <a href="#/daily">Daily</a>
+      <a href="#/leaderboard">Leaderboard</a>
+      <a href="#/career">Career</a>
+      <a href="#/trophies">Medals</a>
+      <a href="#/locker">Locker</a>
+    </nav>
+    <div class="tools">
+      <button type="button" id="search" aria-label="Search and commands" title="Ctrl+K">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+      <button type="button" id="bell" aria-label="Notifications" aria-controls="notes">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4zM10 21h4"/></svg><b></b></button>
+      <a id="who" href="#/account">Sign in</a>
+    </div>
+    <aside id="notes" hidden aria-label="Notifications"></aside>
+  </header>
+  <main id="main" tabindex="-1"><noscript><p>Pong Ultra needs JavaScript to run.</p></noscript></main>
+  <dialog id="palette" aria-label="Commands">
+    <input type="text" placeholder="Where to?" aria-label="Search commands" autocomplete="off">
+    <ul role="listbox"></ul>
+  </dialog>
+  <div id="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>

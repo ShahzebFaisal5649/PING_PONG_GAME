@@ -7,3 +7,5 @@ Thumbs.db
 *.swp
 .vercel
 .env*.local
+node_modules
+.data
