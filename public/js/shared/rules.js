@@ -12,18 +12,18 @@ export const DIFFICULTY = {
 };
 
 export const TABLES = {
-  neon:   { label: 'Blue',  table: '#17406b', line: '#f2efe6', p1: '#f2efe6', p2: '#f5c542', ball: '#ff6a2b' },
-  retro:  { label: 'Clay',  table: '#8a4330', line: '#f5e6c8', p1: '#f5e6c8', p2: '#1f2a2a', ball: '#ffd23f' },
-  matrix: { label: 'Green', table: '#14502f', line: '#dff0e2', p1: '#dff0e2', p2: '#7ddc6f', ball: '#f2efe6' },
-  gold:   { label: 'Black', table: '#262624', line: '#c9a54a', p1: '#c9a54a', p2: '#e8e4d8', ball: '#ee7b2d' },
+  neon:   { label: 'Match black', table: '#141519', line: '#f7f7f7', p1: '#ffffff', p2: '#1b1b1f', ball: '#ffffff' },
+  retro:  { label: 'Magenta',     table: '#8e1258', line: '#ffffff', p1: '#ffffff', p2: '#1b1b1f', ball: '#ffffff' },
+  matrix: { label: 'Tour blue',   table: '#123f73', line: '#f7f7f7', p1: '#ffffff', p2: '#1b1b1f', ball: '#ff8a1f' },
+  gold:   { label: 'Graphite',    table: '#4b4e55', line: '#f7f7f7', p1: '#ffffff', p2: '#101010', ball: '#ff8a1f' },
 };
 
 export const BATS = [
-  { id: 'club',    name: 'Club',    level: 1, rubber: '#b8372b', wood: '#b98a55', note: 'The bat everyone starts with.' },
-  { id: 'graphite',name: 'Graphite',level: 3, rubber: '#2b2e2c', wood: '#77624b', note: 'Black rubber on a dark blade.' },
-  { id: 'court',   name: 'Court',   level: 5, rubber: '#1f6a52', wood: '#d6b98c', note: 'Green rubber, pale limba blade.' },
-  { id: 'cobalt',  name: 'Cobalt',  level: 8, rubber: '#22518f', wood: '#8d5a34', note: 'Blue rubber, walnut handle.' },
-  { id: 'ivory',   name: 'Ivory',   level: 12, rubber: '#e8e2d0', wood: '#3a2c20', note: 'For long-standing members.' },
+  { id: 'club',    name: 'Club',    level: 1, rubber: '#d61c80', wood: '#d3ad78', note: 'The bat everyone starts with.' },
+  { id: 'graphite',name: 'Graphite',level: 3, rubber: '#2b2c31', wood: '#8a7a66', note: 'Black rubber on a dark blade.' },
+  { id: 'court',   name: 'Court',   level: 5, rubber: '#c3252b', wood: '#e0c296', note: 'Red rubber, pale limba blade.' },
+  { id: 'cobalt',  name: 'Cobalt',  level: 8, rubber: '#1e5fbf', wood: '#9b653c', note: 'Blue rubber, walnut handle.' },
+  { id: 'ivory',   name: 'Ivory',   level: 12, rubber: '#17875a', wood: '#5a4331', note: 'Green rubber, for long-standing members.' },
 ];
 
 // Computer players in the Circuit. "edge" is how far from the paddle centre they try to strike,

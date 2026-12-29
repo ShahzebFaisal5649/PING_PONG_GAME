@@ -183,8 +183,8 @@ export function createGame(options, emit = () => {}, random = Math.random) {
       if (b.trail.length > 24) b.trail.shift();
       if (b.y <= 0) { b.y = 0; b.vy = Math.abs(b.vy); emit('wall'); }
       else if (b.y + b.size >= H) { b.y = H - b.size; b.vy = -Math.abs(b.vy); emit('wall'); }
-      if (b.vx < 0 && overlaps(b, s.left)) bounce(b, s.left, 1, 'left');
-      else if (b.vx > 0 && overlaps(b, s.right)) bounce(b, s.right, -1, 'right');
+      if (b.vx < 0 && overlaps(b, s.left) && b.x - b.vx >= s.left.x + s.left.w - b.size / 2) bounce(b, s.left, 1, 'left');
+      else if (b.vx > 0 && overlaps(b, s.right) && b.x - b.vx + b.size <= s.right.x + b.size / 2) bounce(b, s.right, -1, 'right');
 
       const p = s.powerup;
       if (p && Math.hypot(p.x - b.x - 8, p.y - b.y - 8) < 30) applyPowerup(p.def);

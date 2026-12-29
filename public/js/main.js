@@ -6,9 +6,13 @@ import { setupView, startMatch, dailyConfig } from './views/play.js';
 import { career, history, trophies } from './views/career.js';
 import { leaderboard, daily, circuit } from './views/compete.js';
 import { locker, account } from './views/account.js';
+import { training, drillConfig } from './views/training.js';
+import { club } from './views/club.js';
+import { replayStudio } from './views/replays.js';
+import { player } from './views/player.js';
 
 const ROUTES = {
-  '': ['Pong Ultra', home], play: ['Play', setupView], circuit: ['Circuit', circuit], daily: ['Daily challenge', daily],
+  '': ['Pong Ultra', home], play: ['Play', setupView], training: ['Training', training], club: ['Club night', club], replays: ['Replays', replayStudio], player: ['Players', player], circuit: ['Circuit', circuit], daily: ['Daily challenge', daily],
   leaderboard: ['Leaderboard', leaderboard], career: ['Career', career], history: ['History', history],
   trophies: ['Medals', trophies], locker: ['Locker', locker], account: ['Account', account],
 };
@@ -24,7 +28,7 @@ function render(keepScroll) {
   root.className = `view view-${view ? name || 'home' : 'missing'}`;
   $('#main').replaceChildren(root);
   document.body.dataset.route = view ? name || 'home' : 'missing';
-  document.title = name ? `${title} - Pong Ultra` : 'Pong Ultra - table tennis in three dimensions';
+  document.title = name ? `${title} - Pong Ultra` : 'Pong Ultra - table tennis arena';
   if (view) dispose = view(root, new URLSearchParams(query), id);
   else root.innerHTML = '<div class="empty"><h1>That page is out of bounds</h1><a class="btn primary" href="#/">Back to the table</a></div>';
   $$('header.top nav a').forEach(a => a.toggleAttribute('aria-current', a.getAttribute('href') === `#/${name}`));
@@ -48,6 +52,7 @@ function paintNotes() {
 // Command palette
 const commands = () => [
   ['Play a quick match', '#/play'], ['Two player match', '#/play?mode=2p'], ['Practice wall', '#/play?mode=practice'], ['The Circuit', '#/circuit'],
+  ['Training drills', '#/training'], ['Corners drill', () => startMatch(drillConfig('corners'))], ['Club night league', '#/club'], ['Replay studio', '#/replays'], ['Find a player', '#/player'],
   ['Daily challenge', '#/daily'], ['Start today\'s challenge', () => startMatch(dailyConfig())], ['Leaderboard', '#/leaderboard'], ['Career and statistics', '#/career'],
   ['Match history', '#/history'], ['Medal cabinet', '#/trophies'], ['Locker: bats and tables', '#/locker'], [state.user ? 'Account settings' : 'Sign in or create an account', '#/account'],
   [state.profile.prefs.sound ? 'Turn sound off' : 'Turn sound on', () => saveProfile({ prefs: { sound: !state.profile.prefs.sound } })],

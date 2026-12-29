@@ -118,6 +118,28 @@ async function leaderboard(db, query, me) {
   return { board, day, rows: top, you: rank >= 25 ? show(rows[rank], rank) : null };
 }
 
+// A public card built from ranked matches only.
+async function player(db, query, me) {
+  const key = String(query.name || '').trim().replace(/\s+/g, ' ').toLowerCase().slice(0, 40);
+  const [user] = await db.query('select id, name, created_at from users where name_key=$1', [key]);
+  if (!user) fail(404, 'There is no player with that name.');
+  const rows = (await db.query('select data from matches where user_id=$1 and ranked order by played_at desc limit 500', [user.id])).map(r => r.data);
+  const byDifficulty = {};
+  for (const m of rows) {
+    const d = byDifficulty[m.difficulty] ??= [0, 0];
+    d[1]++;
+    if (m.left > m.right) d[0]++;
+  }
+  const board = rows.length ? await leaderboard(db, { board: 'points' }, { id: user.id }) : null;
+  return {
+    name: user.name, since: new Date(user.created_at).toISOString(), played: rows.length,
+    wins: rows.filter(m => m.left > m.right).length, rally: Math.max(0, ...rows.map(m => m.longest)),
+    points: rows.reduce((sum, m) => sum + xpFor(m), 0), byDifficulty,
+    rank: board ? (board.rows.find(r => r.you) || board.you)?.rank || null : null,
+    recent: rows.slice(0, 5).map(({ left, right, difficulty, at }) => ({ left, right, difficulty, at })),
+  };
+}
+
 const routes = {
   'GET /health': { public: true, run: async () => ({ ok: true }) },
   'GET /me': { public: true, run: async ({ db, me }) => (me ? account(db, me) : { user: null }) },
@@ -223,13 +245,14 @@ const routes = {
     async run({ db, me, body }) {
       await rateLimit(db, `profile:${me.id}`, 600, 3600);
       const text = JSON.stringify(body.profile ?? null);
-      if (!body.profile || typeof body.profile !== 'object' || text.length > 4000) fail(400, 'Settings could not be saved.');
+      if (!body.profile || typeof body.profile !== 'object' || text.length > 6000) fail(400, 'Settings could not be saved.');
       await db.query(
         `insert into profiles (user_id, data) values ($1,$2)
          on conflict (user_id) do update set data=excluded.data, updated_at=now()`, [me.id, text]);
       return { ok: true };
     },
   },
+  'GET /player': { public: true, run: ({ db, query, me }) => player(db, query, me) },
   'GET /leaderboard': { public: true, run: ({ db, query, me }) => leaderboard(db, query, me) },
 };
 

@@ -10,7 +10,7 @@ async function fillBoard(host, query, nobody) {
   host.innerHTML = '<div class="skeleton"><i></i><i></i><i></i></div>';
   try {
     const out = await api('GET', `leaderboard?${new URLSearchParams(query)}`);
-    const li = r => `<li class="${r.you ? 'you' : ''}"><i>${r.rank}</i><b>${esc(r.name)}${r.you ? ' (you)' : ''}</b><span>${r.detail}</span><strong>${r.value}</strong></li>`;
+    const li = r => `<li class="${r.you ? 'you' : ''}"><i>${r.rank}</i><b><a href="#/player/${encodeURIComponent(r.name)}">${esc(r.name)}</a>${r.you ? ' (you)' : ''}</b><span>${r.detail}</span><strong>${r.value}</strong></li>`;
     host.innerHTML = out.rows.length ? `<ol class="board">${out.rows.map(li).join('')}${out.you ? li(out.you) : ''}</ol>` : `<p class="empty">${nobody}</p>`;
   } catch (e) {
     host.innerHTML = `<p class="empty">${esc(e.code === 'no_database' ? 'Leaderboards are unavailable right now. You can still play, and results are saved on this device.' : e.message)}</p>`;
@@ -25,6 +25,7 @@ export function leaderboard(root) {
       <label>Difficulty <select><option value="">All</option>${Object.entries(DIFFICULTY).map(([k, d]) => `<option value="${k}">${d.label}</option>`).join('')}</select></label>
     </div>
     <div data-board></div>
+    <p><a class="more" href="#/player">Look up a player</a></p>
     ${state.user ? '' : '<p class="muted">Want your name here? <a href="#/account">Create an account</a>.</p>'}`;
   const load = () => fillBoard($('[data-board]', root), q, 'No ranked matches yet. Be the first.');
   root.onclick = e => {

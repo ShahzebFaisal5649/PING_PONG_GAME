@@ -17,6 +17,28 @@ function withMap(host, matches) {
   return () => { gone = true; scene?.dispose(); };
 }
 
+// Plain readings of your own point records; nothing is shown until there are enough points.
+export function coachNotes(matches) {
+  const points = matches.flatMap(m => m.points || []);
+  const lost = points.filter(p => p.w !== 'left');
+  const out = [];
+  if (points.length < 10) return out;
+  if (lost.length >= 5) {
+    const thirds = [0, 0, 0];
+    for (const p of lost) thirds[Math.min(2, Math.floor(p.y / 33.4))]++;
+    const worst = thirds.indexOf(Math.max(...thirds));
+    out.push(['Where you are beaten', `${thirds[worst]} of the ${lost.length} points you lost went past you ${['on your left', 'down the middle', 'on your right'][worst]}.`]);
+  }
+  const share = list => Math.round(list.filter(p => p.w === 'left').length / list.length * 100);
+  const short = points.filter(p => p.r <= 3), long = points.filter(p => p.r >= 8);
+  if (short.length >= 3 && long.length >= 3) {
+    const a = share(short), b = share(long);
+    out.push(['Short against long', `You win ${a}% of points decided within 3 hits and ${b}% of rallies of 8 or more. ${a >= b ? 'Finish early, or practise staying patient.' : 'You gain as the rally goes on, so keep the ball in play.'}`]);
+  }
+  out.push(['Points won', `${share(points)}% of ${points.length} points against the computer.`]);
+  return out;
+}
+
 export function career(root) {
   const list = state.matches;
   const me = progress(list);
@@ -33,6 +55,7 @@ export function career(root) {
   const next = me.achievements.filter(a => !a.done).sort((a, b) => b.value / b.goal - a.value / a.goal).slice(0, 3);
   const mapped = solo.filter(m => m.points?.length);
 
+  const coach = coachNotes(solo);
   root.innerHTML = `<header class="page-head"><h1>Career</h1><p>${state.user ? esc(state.user.name) : 'Saved on this device'}</p></header>
   <section class="level">
     <p class="big-num">Level <span data-count="${me.level.n}">0</span></p>
@@ -46,6 +69,7 @@ export function career(root) {
     <div><dt>Day streak</dt><dd data-count="${streak(list)}">0</dd></div>
     <div><dt>Medals</dt><dd data-count="${done}" data-suffix="/${me.achievements.length}">0</dd></div>
   </dl>
+  ${coach.length ? `<section class="block coach"><h2>Coach's notes</h2><ul>${coach.map(([h, t]) => `<li class="card"><b>${h}</b><p>${t}</p></li>`).join('')}</ul><a class="more" href="#/training">Work on it in training</a></section>` : ''}
   <div class="cols">
     <section class="block">
       <h2>Longest rally, last ${plural(recent.length, 'match', 'matches')}</h2>
@@ -68,7 +92,7 @@ export function career(root) {
       <a class="more" href="#/trophies">Medal cabinet</a>
     </section>
   </div>
-  ${mapped.length ? `<section class="block"><h2>Where your points are decided</h2><figure class="map"><div class="scene" data-map></div><figcaption>All matches against the computer. Green columns at the far end: where you scored. Orange at your end: where you were beaten. Drag to turn.</figcaption></figure></section>` : ''}
+  ${mapped.length ? `<section class="block"><h2>Where your points are decided</h2><figure class="map"><div class="scene" data-map></div><figcaption>All matches against the computer. Magenta columns at the far end: where you scored. Grey at your end: where you were beaten. Drag to turn.</figcaption></figure></section>` : ''}
   <section class="block"><h2>Recent matches</h2><ul class="matches">${list.slice(0, 5).map(row).join('')}</ul><a class="more" href="#/history">All matches</a></section>`;
   countUp(root);
   return withMap($('[data-map]', root), mapped);
@@ -121,7 +145,7 @@ function detail(root, id) {
     <p class="final">${m.mode === 'practice' ? m.longest : `${m.left}<span>:</span>${m.right}`}</p>
     <dl class="figures"><div><dt>Longest rally</dt><dd>${m.longest}</dd></div><div><dt>Paddle hits</dt><dd>${m.hits}</dd></div><div><dt>Power-ups</dt><dd>${m.powerups}</dd></div><div><dt>Time</dt><dd>${clock(m.duration)}</dd></div></dl>
     ${m.mode === 'practice' ? '' : `<section class="block"><h2>Point by point</h2>${momentum(m)}</section>`}
-    ${m.points?.length ? '<section class="block"><h2>Point map</h2><figure class="map"><div class="scene" data-map></div><figcaption>Green: where you scored. Orange: where you were beaten. Drag to turn.</figcaption></figure></section>' : ''}`;
+    ${m.points?.length ? '<section class="block"><h2>Point map</h2><figure class="map"><div class="scene" data-map></div><figcaption>Magenta: where you scored. Grey: where you were beaten. Drag to turn.</figcaption></figure></section>' : ''}`;
   return withMap($('[data-map]', root), [m]);
 }
 

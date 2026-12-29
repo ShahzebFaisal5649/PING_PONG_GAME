@@ -9,20 +9,24 @@ export function home(root) {
   const solo = state.matches.filter(m => m.mode === '1p');
   const played = state.matches.length;
   root.innerHTML = `
-  <div class="stage3d" id="hero3d" aria-label="A rally on a table tennis table"></div>
+  <div class="tour">
+  <div class="stage3d" id="hero3d" role="img" aria-label="A rally on a match table in the Pong Ultra arena"></div>
   <div class="story">
     <section class="hero">
-      <h1>One table.<br>One ball.<br>Keep your nerve.</h1>
-      <p>Pong on a real table in three dimensions. Play the computer, a friend beside you, or work your way through the Circuit.</p>
-      <div class="row"><a class="btn primary" href="#/play">Play now</a><a class="btn" href="#/circuit">Enter the Circuit</a></div>
+      <p class="kicker">Table tennis arena</p>
+      <h1>One table.<br>One ball.<br><em>Keep your nerve.</em></h1>
+      <p>Play the computer or the person beside you, drill your aim, run a club night and watch your best rallies again.</p>
+      <div class="row"><a class="btn primary" href="#/play">Play now</a><a class="btn" href="#/training">Start training</a></div>
     </section>
 
     <section class="chapter reveal">
-      <h2>Four ways to play</h2>
+      <h2>Ways to play</h2>
       <ul class="modes">
         <li><a href="#/play?mode=1p"><b>Quick match</b><span>Four difficulties, first to 3, 5, 7 or 10.</span></a></li>
         <li><a href="#/play?mode=2p"><b>Two players</b><span>One keyboard, or one phone with a thumb each.</span></a></li>
         <li><a href="#/circuit"><b>The Circuit</b><span>A three round knockout against named rivals.</span></a></li>
+        <li><a href="#/training"><b>Training drills</b><span>Twenty balls, a target zone and a best score.</span></a></li>
+        <li><a href="#/club"><b>Club night</b><span>A round robin for three to eight players.</span></a></li>
         <li><a href="#/play?mode=practice"><b>Practice wall</b><span>Three lives. Build the longest rally you can.</span></a></li>
       </ul>
     </section>
@@ -43,6 +47,7 @@ export function home(root) {
         </dl><a class="btn" href="#/career">Open your career</a>`
     : `<p>Every match records its points and rallies. Earn experience, medals and new bats${state.user ? '' : ', with or without an account'}.</p><a class="btn" href="#/play">Play your first match</a>`}
     </section>
+  </div>
   </div>
 
   <div class="below">

@@ -6,6 +6,8 @@ import { createGame, STEP } from '../game/engine.js';
 import { createFlat } from '../game/flat.js';
 import { play as sound } from '../game/sound.js';
 import { hasWebGL, pointMap } from '../views/lazy3d.js';
+import { createDrill, DRILLS, DRILL_BALLS } from '../game/drill.js';
+import { recorder, saveReplay } from '../game/replay.js';
 
 const skin = () => BATS.find(b => b.id === state.profile.bat) || BATS[0];
 const theme = () => TABLES[state.profile.prefs.theme] || TABLES.neon;
@@ -75,6 +77,7 @@ export function circuitConfig(draw) {
 
 // Takes over the screen for one match.
 export async function startMatch(config) {
+  if (document.body.classList.contains('playing')) return;
   document.activeElement?.blur();
   const opener = location.hash;
   const root = document.createElement('div');
@@ -82,12 +85,13 @@ export async function startMatch(config) {
   root.setAttribute('role', 'dialog');
   root.setAttribute('aria-modal', 'true');
   root.setAttribute('aria-label', 'Match');
-  const practice = config.mode === 'practice';
+  const practice = config.mode === 'practice', drill = config.context === 'drill', club = config.context === 'club';
+  const names = club ? config.names : [config.mode === '2p' ? 'Player 1' : 'You', config.rival];
   root.innerHTML = `
     <div class="scoreboard">
-      <div class="side"><span>${config.mode === '2p' ? 'Player 1' : 'You'}</span><strong data-score="left">0</strong></div>
-      <div class="middle"><small>${esc(config.round || (config.context === 'daily' ? 'Daily challenge' : practice ? 'Practice' : `First to ${config.target}`))}</small><b data-rally></b></div>
-      <div class="side right"><span>${esc(config.rival)}</span><strong data-score="right">${practice ? 3 : 0}</strong></div>
+      <div class="side"><span>${drill ? 'Score' : esc(names[0])}</span><strong data-score="left">0</strong></div>
+      <div class="middle"><small>${esc(config.round || (config.context === 'daily' ? 'Daily challenge' : practice ? 'Practice' : drill ? config.rival : `First to ${config.target}`))}</small><b data-rally></b></div>
+      <div class="side right"><span>${drill ? 'Balls left' : esc(names[1])}</span><strong data-score="right">${practice ? 3 : drill ? DRILL_BALLS : 0}</strong></div>
     </div>
     <div class="court"><p class="callout" role="status"></p><p class="power" hidden></p>
       <div class="overlay" data-pause hidden role="dialog" aria-label="Paused"><div class="sheet">
@@ -106,16 +110,21 @@ export async function startMatch(config) {
   document.body.classList.add('playing');
 
   const court = $('.court', root);
-  let view, make3d;
+  let view, make3d, gone = false;
   if (hasWebGL()) {
-    try { make3d = (await import('../three/court.js')).createCourt; view = make3d(court); } catch (e) { console.warn('3D table unavailable:', e.message); }
+    // Someone can navigate away while the 3D code is still loading; the match must not stay behind.
+    const abort = () => { gone = true; };
+    addEventListener('hashchange', abort);
+    try { make3d = (await import('../three/court.js')).createCourt; } catch (e) { console.warn('3D table unavailable:', e.message); }
+    removeEventListener('hashchange', abort);
+    if (gone || location.hash !== opener) { root.remove(); document.body.classList.remove('playing'); return; }
+    try { view = make3d?.(court); } catch (e) { make3d = null; console.warn('3D table unavailable:', e.message); }
   }
   view ??= createFlat(court);
   view.setTheme(theme(), skin());
   view.setView(state.profile.prefs.view);
   view.startIntro();
 
-  const ticketId = config.mode === '1p' ? await ticket() : null;
   const input = { keys: new Set(), pointer: { left: null, right: null } };
   let paused = false, done = false, map = null, raf = 0, last = performance.now(), lag = 0, calloutTimer;
   const callout = (text, ms = 0) => {
@@ -125,8 +134,18 @@ export async function startMatch(config) {
     clearTimeout(calloutTimer);
     if (ms) calloutTimer = setTimeout(() => { el.textContent = ''; }, ms);
   };
-  let game = null;
-  game = createGame(config.options, (type, value) => {
+  let game = null, tape = null, ticketId = null;
+  const on = (type, value) => {
+    if (drill && type === 'result') {
+      $('[data-score="left"]', root).textContent = game.score;
+      $('[data-score="right"]', root).textContent = DRILL_BALLS - game.done;
+      $('[data-rally]', root).textContent = game.run > 1 ? `${game.run} in a row` : '';
+      callout(value === 15 ? 'Dead centre' : value ? 'In' : 'Out', 450);
+      if (state.profile.prefs.sound && value) sound('powerup');
+    }
+    if (drill && type === 'over') queueMicrotask(finishDrill);
+    if (drill && (type === 'over' || type === 'result')) return;
+    if (type === 'score') tape?.point();
     if (type === 'count') callout(value);
     else if (type === 'go') callout('Go', 600);
     else if (type === 'rally') $('[data-rally]', root).textContent = value >= 3 ? `Rally ${value}` : '';
@@ -134,16 +153,18 @@ export async function startMatch(config) {
       $('[data-score="left"]', root).textContent = practice ? game.stats.hits : game.score.left;
       $('[data-score="right"]', root).textContent = practice ? Math.max(0, game.lives) : game.score.right;
     });
-    else if (type === 'powerup') { const el = $('.power', root); el.hidden = false; el.textContent = `${value.def.label}: ${value.side === 'left' ? (config.mode === '2p' ? 'Player 1' : 'you') : config.rival}`; }
+    else if (type === 'powerup') { const el = $('.power', root); el.hidden = false; el.textContent = `${value.def.label}: ${value.side === 'left' ? (config.mode === '2p' ? names[0] : 'you') : names[1]}`; }
     else if (type === 'powerup-end') $('.power', root).hidden = true;
     else if (type === 'over') queueMicrotask(finish);
     if (practice && type === 'rally') $('[data-score="left"]', root).textContent = game?.stats.hits ?? 0;
     if (state.profile.prefs.sound && ['hit', 'wall', 'score', 'powerup'].includes(type)) sound(type);
-  });
+  };
+  game = drill ? createDrill(config.kind, on) : createGame(config.options, on);
+  if (!drill && !practice) tape = recorder(game);
 
   const paint = () => {
     $('[data-act="sound"]', root).textContent = state.profile.prefs.sound ? 'Sound on' : 'Sound off';
-    $('[data-act="view"]', root).textContent = { angled: 'View: broadcast', top: 'View: overhead', behind: 'View: behind you' }[state.profile.prefs.view];
+    $('[data-act="view"]', root).textContent = { side: 'View: courtside', angled: 'View: broadcast', top: 'View: overhead', behind: 'View: behind you' }[state.profile.prefs.view];
     $('[data-act="view"]', root).hidden = !make3d;
   };
   paint();
@@ -190,9 +211,15 @@ export async function startMatch(config) {
     if (e.ctrlKey || e.metaKey || done) return;
     if (key === 'escape' || key === 'p' || (key === ' ' && !(e.target instanceof HTMLButtonElement))) { e.preventDefault(); return setPaused(!paused); }
     if (key.startsWith('arrow')) e.preventDefault();
-    input.keys.add(key);
+    input.keys.add(steer(key));
   };
-  const onKeyUp = e => input.keys.delete(e.key.toLowerCase());
+  // With one player the arrow keys move your bat too; with the table turned, left and right do.
+  const steer = key => {
+    if (config.mode === '2p') return key;
+    const alias = view.isPortrait() ? { arrowleft: 'w', arrowright: 's', a: 'w', d: 's' } : { arrowup: 'w', arrowdown: 's' };
+    return alias[key] || key;
+  };
+  const onKeyUp = e => { const key = e.key.toLowerCase(); input.keys.delete(key); input.keys.delete(steer(key)); };
   const onHide = () => { input.keys.clear(); if (document.hidden) setPaused(true); };
   addEventListener('keydown', onKey);
   addEventListener('keyup', onKeyUp);
@@ -213,6 +240,28 @@ export async function startMatch(config) {
     e.target.closest('button')?.blur();
   });
 
+  function finishDrill() {
+    if (done) return;
+    done = true;
+    const bests = state.profile.drills || {}, before = bests[config.kind]?.score ?? -1;
+    if (game.score > before) saveProfile({ drills: { ...bests, [config.kind]: { score: game.score, hit: game.onTarget, at: Date.now() } } });
+    result(`<h2>${esc(DRILLS[config.kind].label)}</h2><p class="final">${game.score}</p>
+      <p class="lead">${game.score > before ? (before < 0 ? 'First score on the board.' : `New best, up from ${before}.`) : `Your best is ${before}.`}</p>
+      <dl class="stats"><div><dt>In the zone</dt><dd>${game.onTarget}/${DRILL_BALLS}</dd></div><div><dt>Returned</dt><dd>${game.returned}/${DRILL_BALLS}</dd></div><div><dt>Best run</dt><dd>${game.bestRun}</dd></div><div><dt>Time</dt><dd>${clock(Math.round(game.ticks / 60))}</dd></div></dl>
+      <p class="muted">${state.user ? 'Best scores are saved to your account.' : 'Best scores are saved on this device.'}</p>
+      <div class="row"><button type="button" class="btn primary" data-act="again">Run it again</button><button type="button" class="btn" data-act="go" data-to="#/training">All drills</button></div>`);
+  }
+  function result(html) {
+    $('.callout', root).textContent = '';
+    const card = document.createElement('div');
+    card.className = 'overlay result';
+    card.innerHTML = `<div class="sheet big" role="dialog" aria-label="Result">${html}</div>`;
+    court.append(card);
+    root.classList.add('finished');
+    $('.btn.primary', card).focus({ preventScroll: true });
+    return card;
+  }
+
   async function finish() {
     if (done) return;
     done = true;
@@ -226,6 +275,17 @@ export async function startMatch(config) {
       at: Date.now(), points,
     };
     const victory = match.left > match.right;
+    const best = tape?.best();
+    if (best) saveReplay({ id: match.id, at: match.at, rally: best.rally, frames: best.frames, title: `${names[0]} ${match.left}-${match.right} ${names[1]}, point ${best.point}` });
+    const replayButton = best ? `<a class="btn" href="#/replays/${match.id}">Watch the best rally</a>` : '';
+    if (club) {
+      // Club games belong to the room, not to the career of whoever holds the device.
+      const league = state.profile.league;
+      if (league) saveProfile({ league: { ...league, fixtures: league.fixtures.map((f, i) => i === config.fixture ? [f[0], f[1], match.left, match.right] : f) } });
+      return void result(`<h2>${esc(victory ? names[0] : names[1])} wins</h2><p class="final">${match.left}<span>:</span>${match.right}</p>
+        <p class="muted">Added to the club night standings.</p>
+        <div class="row"><button type="button" class="btn primary" data-act="go" data-to="#/club">Standings</button>${replayButton}</div>`);
+    }
     let circuitLine = '';
     if (config.context === 'circuit' && state.profile.draw) {
       const draw = structuredClone(state.profile.draw);
@@ -234,31 +294,27 @@ export async function startMatch(config) {
       else { draw.round++; circuitLine = draw.round >= draw.path.length ? 'You won the Circuit.' : `Through to the ${ROUNDS[draw.round].toLowerCase()}.`; }
       saveProfile({ draw });
     }
-    const result = await recordMatch(match, ticketId);
+    const saved = await recordMatch(match, ticketId);
     if (!root.isConnected) return;
     const title = practice ? `${plural(match.longest, 'hit')} without a miss` : config.mode === '2p' ? `${victory ? 'Player 1' : 'Player 2'} wins` : victory ? 'You win' : `${config.rival} wins`;
-    const savedText = { ranked: 'Saved to your account and counted on the leaderboards.', account: 'Saved to your account.', pending: 'Saved on this device. It will be sent when the server is reachable.', device: 'Saved on this device.' }[result.saved];
-    const card = document.createElement('div');
-    card.className = 'overlay result';
-    card.innerHTML = `<div class="sheet big" role="dialog" aria-label="Match result">
+    const savedText = { ranked: 'Saved to your account and counted on the leaderboards.', account: 'Saved to your account.', pending: 'Saved on this device. It will be sent when the server is reachable.', device: 'Saved on this device.' }[saved.saved];
+    const card = result(`
       <h2>${esc(title)}</h2>
       ${practice ? '' : `<p class="final">${match.left}<span>:</span>${match.right}</p>`}
       ${circuitLine ? `<p class="lead">${circuitLine}</p>` : ''}
-      <p class="xp">+${result.xp} experience, level ${result.level.n}</p>
-      <div class="meter"><i style="--to:${Math.round(result.level.progress * 100)}%"></i></div>
-      ${result.earned.length ? `<p class="earned">Medal earned: ${result.earned.map(a => esc(a.name)).join(', ')}</p>` : ''}
+      <p class="xp">+${saved.xp} experience, level ${saved.level.n}</p>
+      <div class="meter"><i style="--to:${Math.round(saved.level.progress * 100)}%"></i></div>
+      ${saved.earned.length ? `<p class="earned">Medal earned: ${saved.earned.map(a => esc(a.name)).join(', ')}</p>` : ''}
       <dl class="stats"><div><dt>Longest rally</dt><dd>${match.longest}</dd></div><div><dt>Paddle hits</dt><dd>${match.hits}</dd></div><div><dt>Power-ups</dt><dd>${match.powerups}</dd></div><div><dt>Time</dt><dd>${clock(match.duration)}</dd></div></dl>
       ${practice ? '' : momentum(match)}
-      ${!practice && make3d ? '<figure class="map"><div class="scene" data-map></div><figcaption>Where points were decided. Green: you got past them. Orange: they got past you. Drag to turn.</figcaption></figure>' : ''}
+      ${!practice && make3d ? '<figure class="map"><div class="scene" data-map></div><figcaption>Where points were decided. Magenta: you got past them. Grey: they got past you. Drag to turn.</figcaption></figure>' : ''}
       <p class="muted">${savedText}</p>
       <div class="row">
         ${config.context === 'circuit' ? '<button type="button" class="btn primary" data-act="go" data-to="#/circuit">Back to the Circuit</button>' : '<button type="button" class="btn primary" data-act="again">Play again</button>'}
         <button type="button" class="btn" data-act="go" data-to="#/career">My career</button>
         <button type="button" class="btn" data-act="go" data-to="${esc(opener || '#/play')}">Done</button>
-      </div></div>`;
-    court.append(card);
-    root.classList.add('finished');
-    $('.btn.primary', card).focus({ preventScroll: true });
+        ${replayButton}
+      </div>`);
     if ($('[data-map]', card)) map = await pointMap($('[data-map]', card), [match], theme());
   }
 
@@ -266,9 +322,11 @@ export async function startMatch(config) {
     raf = requestAnimationFrame(frame);
     lag += Math.min(100, now - last);
     last = now;
-    for (; lag >= STEP; lag -= STEP) if (!paused) game.step(input);
+    for (; lag >= STEP; lag -= STEP) if (!paused) { game.step(input); tape?.sample(); }
     if (!root.classList.contains('finished')) view.render(game, now);
   };
   raf = requestAnimationFrame(frame);
+  // The countdown gives the server time to issue the ticket; leaving early is already handled above.
+  if (config.mode === '1p') ticket().then(t => { ticketId = t; });
   if (location.hostname === 'localhost') window.__pong = { game, input };   // local test hook
 }

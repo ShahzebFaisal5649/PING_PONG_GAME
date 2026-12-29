@@ -7,7 +7,7 @@ import { nodeHandler } from '../server/app.js';
 
 const root = fileURLToPath(new URL('../public', import.meta.url));
 const port = Number(process.env.PORT) || 3000;
-const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.hdr': 'application/octet-stream' };
 
 createServer(async (req, res) => {
   if (req.url.startsWith('/api/')) return nodeHandler(req, res);

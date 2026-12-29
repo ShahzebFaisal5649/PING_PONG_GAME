@@ -1,29 +1,33 @@
 // The other 3D views: the home page rally, the point map, the medal cabinet and the bat stand.
-import { THREE, stage, table, bat, ball, mat, mesh, reducedMotion, RoundedBoxGeometry } from './kit.js';
+import { THREE, stage, arena, table, bat, ball, blob, mat, mesh, reducedMotion, RoundedBoxGeometry, MAGENTA, FLOOR } from './kit.js';
 
 const smooth = t => t * t * (3 - 2 * t);
 const lerp = THREE.MathUtils.lerp;
 
-// Home page: a rally that keeps going while the camera follows the reader down the page.
+// Home page: a rally that keeps going while the camera walks round the arena as the reader scrolls.
 export function heroScene(host, getScroll, theme, skin) {
-  const st = stage(host, { fov: 34 });
+  const st = stage(host, { fov: 34, alpha: false });
   const { scene, camera } = st;
+  arena(st);
   scene.add(table(theme, { net: true }).group);
 
   const bats = [skin, { rubber: theme.p2, wood: '#b98a55' }].map(s => {
     const holder = new THREE.Group();
     const b = bat(s);
-    b.group.scale.setScalar(0.62);
-    b.group.rotation.y = Math.PI / 2;
+    b.group.scale.setScalar(0.42);
+    b.group.rotation.y = s.rubber === skin.rubber ? -Math.PI / 2 : Math.PI / 2;
     holder.add(b.group);
     scene.add(holder);
     return holder;
   });
-  const b = ball(theme.ball, 0.14);
+  const b = ball(theme.ball, 0.11);
   scene.add(b);
-  const ghosts = Array.from({ length: 14 }, (_, i) => {
-    const g = new THREE.Mesh(b.geometry, mat(theme.ball, { transparent: true, opacity: 0.28 * (1 - i / 14) }));
-    g.scale.setScalar(1 - i / 18);
+  const shadow = blob(0.4, 0.55);
+  scene.add(shadow);
+  const trailMat = new THREE.MeshBasicMaterial({ color: MAGENTA, transparent: true, opacity: 0.4 });
+  const ghosts = Array.from({ length: 10 }, (_, i) => {
+    const g = new THREE.Mesh(b.geometry, trailMat);
+    g.scale.setScalar(0.8 - i / 14);
     scene.add(g);
     return g;
   });
@@ -33,55 +37,43 @@ export function heroScene(host, getScroll, theme, skin) {
   const zAt = i => Z[((i % Z.length) + Z.length) % Z.length];
   const pos = (time, out) => {
     const i = Math.floor(time), u = time - i, dir = i % 2 === 0 ? 1 : -1;
-    const x = lerp(-4.5, 4.5, u) * dir;
-    const y = u < 0.72 ? 0.14 + Math.sin((u / 0.72) * Math.PI) * 1.05 + (1 - u / 0.72) * 0.5 : 0.14 + Math.sin(((u - 0.72) / 0.56) * Math.PI) * 0.75;
+    const x = lerp(-4.7, 4.7, u) * dir;
+    const y = u < 0.72 ? 0.1 + Math.sin((u / 0.72) * Math.PI) * 0.95 + (1 - u / 0.72) * 0.6 : 0.1 + Math.sin(((u - 0.72) / 0.56) * Math.PI) * 0.8;
     return out.set(x, y, lerp(zAt(i), zAt(i + 1), u));
   };
 
-  // [camera position, look-at] for each stretch of the page. The second set is for tall screens.
-  const wide = [
-    [[-13, 7.4, 13], [0, -0.6, 0]],
-    [[-17, 4.6, 4.5], [0, -0.5, 0]],
-    [[-2.5, 19.5, 2.5], [0, 0, 0]],
-    [[12, 4, 12.5], [0, -0.4, 0]],
-  ];
-  const tall = [
-    [[-19, 12, 8], [0, -0.6, 0]],
-    [[-21, 8, 1], [0, -0.6, 0]],
-    [[-9, 26, 0.01], [0, 0, 0]],
-    [[11, 9, 17], [0, -0.6, 0]],
-  ];
-  let frames = wide, shown = 0, t = 0.3;
-  const from = new THREE.Vector3(), to = new THREE.Vector3(), look = new THREE.Vector3(), tmp = new THREE.Vector3();
+  // Camera stations as [turn round the table, height angle, closeness] for each stretch of the page.
+  const stops = [[-0.62, 0.42, 1], [-1.35, 0.3, 0.86], [0, 1.3, 1.05], [0.7, 0.36, 0.96]];
+  let shown = 0, t = 0.3, dist = 16;
+  const look = new THREE.Vector3(0, -0.6, 0);
 
   const update = (now, dt) => {
     t += dt * 0.95;
     shown += (getScroll() - shown) * (reducedMotion() ? 1 : Math.min(1, dt * 4));
-    const f = THREE.MathUtils.clamp(shown, 0, 1) * (frames.length - 1);
-    const i = Math.min(frames.length - 2, Math.floor(f)), k = smooth(f - i);
-    camera.position.lerpVectors(from.fromArray(frames[i][0]), to.fromArray(frames[i + 1][0]), k);
-    camera.lookAt(look.fromArray(frames[i][1]).lerp(tmp.fromArray(frames[i + 1][1]), k));
+    const f = THREE.MathUtils.clamp(shown, 0, 1) * (stops.length - 1);
+    const i = Math.min(stops.length - 2, Math.floor(f)), k = smooth(f - i);
+    const [turn, rise, zoom] = stops[i].map((v, n) => lerp(v, stops[i + 1][n], k));
+    const r = dist * zoom;
+    camera.position.set(Math.sin(turn) * Math.cos(rise) * r, Math.sin(rise) * r, Math.cos(turn) * Math.cos(rise) * r);
+    camera.lookAt(look);
     pos(t, b.position);
-    ghosts.forEach((g, n) => pos(t - (n + 1) * 0.018, g.position));
-    const turn = Math.floor(t), u = t - turn;
+    shadow.visible = Math.abs(b.position.x) < 4.6;
+    shadow.position.set(b.position.x, 0.014, b.position.z);
+    ghosts.forEach((g, n) => pos(t - (n + 1) * 0.016, g.position));
+    const stroke = Math.floor(t), u = t - stroke;
     bats.forEach((h, side) => {
       // The left bat strikes at even whole numbers, the right one at odd ones.
       const sign = side === 0 ? -1 : 1;
-      const receiving = (turn % 2 === 0) === (side === 1);
-      const next = receiving ? turn + 1 : turn + 2;
-      const prev = receiving ? turn - 1 : turn;
+      const receiving = (stroke % 2 === 0) === (side === 1);
+      const next = receiving ? stroke + 1 : stroke + 2;
+      const prev = receiving ? stroke - 1 : stroke;
       const w = smooth(THREE.MathUtils.clamp((t - prev) / (next - prev), 0, 1));
       const hit = Math.max(0, 1 - Math.min(Math.abs(t - next), Math.abs(t - prev)) * 9);
-      h.position.set(sign * (4.95 - hit * 0.3), 0.45 + Math.sin(u * Math.PI) * 0.08, lerp(zAt(prev), zAt(next), w));
-      h.rotation.z = sign * (0.18 + hit * 0.25);
+      h.position.set(sign * (4.98 - hit * 0.25), 0.55 + Math.sin(u * Math.PI) * 0.08, lerp(zAt(prev), zAt(next), w));
+      h.rotation.z = sign * (0.5 + hit * 0.25);
     });
   };
-  // The picture is shifted sideways (or up on tall screens) so the words have their own space.
-  st.start(update, (w, h) => {
-    const narrow = w / h < 0.9;
-    frames = narrow ? tall : wide;
-    camera.setViewOffset(w, h, narrow ? 0 : -w * 0.27, narrow ? h * 0.24 : 0, w, h);
-  });
+  st.start(update, (w, h) => { dist = Math.max(17.5, 20 / (w / h)); });
   const onScroll = () => reducedMotion() && st.draw();
   addEventListener('scroll', onScroll, { passive: true, capture: true });
   return { dispose() { removeEventListener('scroll', onScroll, { capture: true }); st.dispose(); } };
@@ -113,7 +105,7 @@ export function pointMap(host, matches, theme) {
   for (const m of matches) for (const p of m.points || []) bins[p.w === 'left' ? 'won' : 'lost'][Math.min(BINS - 1, Math.floor(p.y / 100 * BINS))]++;
   const max = Math.max(1, ...bins.won, ...bins.lost);
   const columns = [];
-  for (const [kind, x, color] of [['won', 3.7, '#4fbf87'], ['lost', -3.7, '#e8633f']]) {
+  for (const [kind, x, color] of [['won', 3.7, MAGENTA], ['lost', -3.7, '#8b8d93']]) {
     bins[kind].forEach((n, i) => {
       if (!n) return;
       const c = mesh(new RoundedBoxGeometry(0.7, 1, 0.7, 3, 0.06), mat(color, { roughness: 0.4 }), group, x, 0, -2.25 + i * 0.9);
@@ -128,7 +120,7 @@ export function pointMap(host, matches, theme) {
     for (const c of columns) { const h = c.userData.h * smooth(grow); c.scale.y = Math.max(h, 0.001); c.position.y = h / 2; }
     group.rotation.y = turn.get();
     camera.position.set(0, dist * 0.46, dist * 0.9);
-    camera.lookAt(0, 0.1, 0);
+    camera.lookAt(0, -0.55, 0);
   };
   st.start(update, (w, h) => { dist = Math.max(11.5, 18 / (w / h)); });
   return { dispose: st.dispose };
@@ -141,14 +133,14 @@ export function medalCabinet(host, list, onPick) {
   const metal = { bronze: '#b0703f', silver: '#c9cdd1', gold: '#d9ab3f' };
   const medals = list.map((a, index) => {
     const g = new THREE.Group();
-    const color = a.done ? metal[a.tier] : '#3b403a';
+    const color = a.done ? metal[a.tier] : '#c6c7cc';
     const body = mat(color, a.done ? { metalness: 0.9, roughness: 0.28 } : { metalness: 0.3, roughness: 0.8 });
     const disc = mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 48), body, g);
     disc.rotation.x = Math.PI / 2;
     mesh(new THREE.TorusGeometry(0.62, 0.07, 16, 48), body, g);
     mesh(new THREE.TorusGeometry(0.42, 0.025, 10, 48), body, g, 0, 0, 0.08);
-    mesh(new THREE.SphereGeometry(0.19, 24, 16), a.done ? mat('#ee7b2d', { roughness: 0.3 }) : body, g, 0, 0, 0.08).scale.z = 0.55;
-    mesh(new THREE.BoxGeometry(0.34, 0.5, 0.05), mat(a.done ? '#b8372b' : '#2c302b', { roughness: 0.8 }), g, 0, 0.82, -0.06);
+    mesh(new THREE.SphereGeometry(0.19, 24, 16), a.done ? mat(MAGENTA, { roughness: 0.3 }) : body, g, 0, 0, 0.08).scale.z = 0.55;
+    mesh(new THREE.BoxGeometry(0.34, 0.5, 0.05), mat(a.done ? '#101010' : '#a7a9af', { roughness: 0.8 }), g, 0, 0.82, -0.06);
     g.userData = { index };
     scene.add(g);
     return g;
@@ -196,9 +188,9 @@ export function batStand(host, skin, theme) {
   b.group.position.y = 0.25;
   holder.add(b.group);
   scene.add(holder);
-  const puck = ball(theme.ball, 0.2);
+  const puck = ball('#ff8a1f', 0.2);
   scene.add(puck);
-  const plinth = mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.22, 64), mat('#232823', { roughness: 0.5 }), scene, 0, -1.8, 0);
+  const plinth = mesh(new THREE.CylinderGeometry(1.4, 1.5, 0.22, 64), mat('#161618', { roughness: 0.35, metalness: 0.4 }), scene, 0, -1.8, 0);
   plinth.castShadow = false;
   camera.position.set(0, 0.8, 7.4);
   camera.lookAt(0, -0.1, 0);

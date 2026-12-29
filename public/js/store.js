@@ -1,5 +1,6 @@
 // Player data. Signed out it lives in this browser; signed in the server is the record.
 import { progress, OPPONENTS } from './shared/rules.js';
+import { clearReplays } from './game/replay.js';
 
 const read = (key, fallback) => {
   try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; }
@@ -189,6 +190,7 @@ export async function clearMatches() {
   if (state.user) await api('DELETE', 'matches', {});
   else { local.matches = []; write('pong.matches', []); }
   state.matches = [];
+  clearReplays();
   if (state.user) write(pendingKey(), null);
   changed();
 }

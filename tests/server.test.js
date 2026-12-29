@@ -68,7 +68,7 @@ test('import, settings, password change and account deletion', async () => {
   assert.equal(imported.data.matches[0].ranked, false);
   assert.equal((await call('PUT', '/profile', { cookie, body: { profile: { bat: 'club' } } })).status, 200);
   assert.equal((await call('GET', '/me', { cookie })).data.profile.bat, 'club');
-  assert.equal((await call('PUT', '/profile', { cookie, body: { profile: { x: 'a'.repeat(5000) } } })).status, 400);
+  assert.equal((await call('PUT', '/profile', { cookie, body: { profile: { x: 'a'.repeat(7000) } } })).status, 400);
   const changed = await call('POST', '/password', { cookie, body: { current: 'long-enough-3', next: 'long-enough-4' } });
   assert.equal((await call('GET', '/me', { cookie })).data.user, null);
   assert.equal((await call('POST', '/delete-account', { cookie: changed.cookie, body: { password: 'nope-nope' } })).status, 403);

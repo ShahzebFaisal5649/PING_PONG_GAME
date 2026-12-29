@@ -1,40 +1,44 @@
 // The playing view. The simulation works in a 900 x 540 court; 100 units are one scene unit.
-import { THREE, RoundedBoxGeometry, stage, table, ball, mat, mesh, reducedMotion } from './kit.js';
+import { THREE, stage, arena, table, bat, ball, blob, mat, mesh, reducedMotion, MAGENTA } from './kit.js';
 import { COURT } from '../shared/rules.js';
 
 const sx = x => (x - COURT.w / 2) / 100;
 const sz = y => (y - COURT.h / 2) / 100;
+// The height is for the eye only: the ball clears the net and bounces once on each half.
+const hop = x => 0.1 + Math.abs(Math.sin(THREE.MathUtils.clamp((x - 44) / (COURT.w - 88), 0, 1) * Math.PI * 2)) * 0.34
+  + Math.max(0, 1 - Math.abs(x - COURT.w / 2) / 90) * 0.56;
 
 export function createCourt(host) {
   const st = stage(host, { fov: 36, alpha: false });
   const { scene, camera } = st;
-  scene.background = new THREE.Color('#111411');
-  scene.fog = new THREE.Fog('#111411', 16, 34);
-  st.canvas.setAttribute('aria-label', 'Table with two paddles and a ball');
+  arena(st);
+  st.canvas.setAttribute('aria-label', 'Table tennis table with two bats and a ball');
 
-  const theme = { table: '#17406b', line: '#f2efe6', p1: '#b8372b', p2: '#f5c542', ball: '#ff6a2b' };
-  const top = table(theme);
+  const theme = { table: '#141519', line: '#f7f7f7', p2: '#19191c', ball: '#ffffff' };
+  const top = table(theme, { net: true });
   scene.add(top.group);
-  const floor = mesh(new THREE.PlaneGeometry(80, 80), mat('#171b17', { roughness: 1 }), scene, 0, -2.21, 0);
-  floor.rotation.x = -Math.PI / 2;
 
-  const wood = mat('#8a6a48', { roughness: 0.4 });
-  const paddles = [theme.p1, theme.p2].map(color => {
-    const g = new THREE.Group();
-    const material = mat(color, { roughness: 0.5 });
-    const blade = mesh(new RoundedBoxGeometry(0.2, 0.34, 1, 4, 0.08), material, g, 0, 0.2, 0);
-    const grip = mesh(new RoundedBoxGeometry(0.1, 0.08, 0.8, 2, 0.03), wood, g, 0, 0.41, 0);
+  const paddles = [{ rubber: MAGENTA, wood: '#d3ad78' }, { rubber: theme.p2, wood: '#b98a55' }].map((skin, i) => {
+    const g = new THREE.Group(), tilt = new THREE.Group(), turn = new THREE.Group();
+    const b = bat(skin);
+    b.group.position.y = -0.35;
+    tilt.add(b.group);
+    tilt.rotation.z = i ? -0.95 : 0.95;
+    turn.add(tilt);
+    turn.rotation.y = i ? -Math.PI / 2 : Math.PI / 2;
+    g.add(turn);
     scene.add(g);
-    return { g, blade, grip, material };
+    return { g, b };
   });
 
   const pool = (n, make) => Array.from({ length: n }, () => { const m = make(); m.visible = false; scene.add(m); return m; });
-  const balls = pool(3, () => ball(theme.ball, 0.09));
-  const trailMat = mat(theme.ball, { transparent: true, opacity: 0.22 });
-  const sphere = new THREE.SphereGeometry(1, 12, 10);
+  const balls = pool(4, () => ball(theme.ball, 0.095));
+  const shadows = pool(4, () => blob(0.34, 0.55));
+  const trailMat = new THREE.MeshBasicMaterial({ color: MAGENTA, transparent: true, opacity: 0.4 });
+  const sphere = new THREE.SphereGeometry(1, 10, 8);
   const trail = pool(24, () => new THREE.Mesh(sphere, trailMat));
-  const bitGeo = new THREE.BoxGeometry(0.08, 0.08, 0.08);
-  const bitMat = mat('#f2efe6');
+  const bitGeo = new THREE.BoxGeometry(0.07, 0.07, 0.07);
+  const bitMat = mat(MAGENTA);
   const bits = pool(48, () => new THREE.Mesh(bitGeo, bitMat));
   const orbMat = mat('#ffffff', { emissive: '#222222' });
   const orb = new THREE.Group();
@@ -42,25 +46,37 @@ export function createCourt(host) {
   orb.visible = false;
   scene.add(orb);
 
-  let mode = 'angled', portrait = false, dist = 10, intro = 1, sway = 0;
+  // Drill target: a taped zone at the far end.
+  const zone = new THREE.Group();
+  const tape = mat(MAGENTA, { roughness: 0.6 });
+  const fill = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ color: MAGENTA, transparent: true, opacity: 0.35, depthWrite: false }));
+  fill.rotation.x = -Math.PI / 2; fill.position.y = 0.012;
+  const bars = [0, 1, 2, 3].map(() => mesh(new THREE.BoxGeometry(1, 0.02, 1), tape, zone, 0, 0.012, 0));
+  zone.add(fill);
+  zone.visible = false;
+  scene.add(zone);
+
+  let mode = 'angled', portrait = false, intro = 1, sway = 0, orbit = 0;
   const ray = new THREE.Raycaster(), plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), at = new THREE.Vector3();
 
   function place() {
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
     camera.up.set(0, 1, 0);
     const ease = reducedMotion() ? 0 : intro * intro;
+    let dist;
     if (portrait) {
       // On a tall screen the table is turned so the first player is at the bottom.
-      dist = Math.max(3.7 / (half * camera.aspect), 5.4 / half);
+      dist = Math.max(3.5 / (half * camera.aspect), 5.6 / half);
       if (mode === 'top') { camera.up.set(1, 0, 0); camera.position.set(-0.001, dist, 0); }
-      else camera.position.set(-dist * (mode === 'behind' ? 0.72 : 0.52), dist * (mode === 'behind' ? 0.66 : 0.82), 0);
-      camera.lookAt(0, -0.2, 0);
+      else camera.position.set(-dist * (mode === 'behind' ? 0.72 : 0.52), dist * (mode === 'behind' ? 0.66 : 0.84), 0);
+      camera.lookAt(0, -0.3, 0);
     } else {
-      dist = Math.max(5.2 / (half * camera.aspect), 3.6 / half);
+      dist = Math.max(5.5 / (half * camera.aspect), 3.9 / half);
       if (mode === 'top') { camera.up.set(0, 0, -1); camera.position.set(0, dist, 0.001); camera.lookAt(0, 0, 0); return; }
-      if (mode === 'behind') { camera.position.set(-dist * 0.92 - ease * 2, dist * 0.55 + ease * 2, sway); camera.lookAt(0.4, -0.3, sway * 0.4); return; }
-      camera.position.set(ease * 7 + sway, dist * 0.8 + ease * 3, dist * 0.62 + ease * 3);
-      camera.lookAt(sway * 0.3, -0.2, 0.15);
+      if (mode === 'behind') { camera.position.set(-dist * 0.93 - ease * 2, dist * 0.52 + ease * 2, sway); camera.lookAt(0.4, -0.4, sway * 0.4); return; }
+      if (mode === 'side') { camera.position.set(orbit, dist * 0.34, dist * 0.94); camera.lookAt(0, -0.2, 0); return; }
+      camera.position.set(ease * 7 + sway, dist * 0.74 + ease * 3, dist * 0.68 + ease * 3);
+      camera.lookAt(sway * 0.3, -0.35, 0.1);
     }
   }
 
@@ -71,9 +87,10 @@ export function createCourt(host) {
     setView(v) { mode = v; place(); st.draw(); },
     setTheme(t, skin) {
       top.setTheme(t);
-      paddles[0].material.color.set(skin.rubber); paddles[1].material.color.set(t.p2);
+      paddles[0].b.setSkin(skin);
+      paddles[1].b.setSkin({ rubber: t.p2, wood: '#b98a55' });
       for (const m of balls) m.material.color.set(t.ball);
-      trailMat.color.set(t.ball);
+      st.draw();
     },
     startIntro() { intro = 1; },
     isPortrait: () => portrait,
@@ -85,27 +102,31 @@ export function createCourt(host) {
     },
     render(s, time) {
       [s.left, s.right].forEach((p, i) => {
-        const { g, blade, grip } = paddles[i];
-        g.position.set(sx(p.x + p.w / 2), 0, sz(p.y + p.h / 2));
-        blade.scale.z = p.h / 100;
-        grip.scale.z = p.h / 100;
+        const { g } = paddles[i];
+        g.visible = p.h > 0;
+        const size = p.h / 200;
+        g.scale.setScalar(Math.max(size, 0.001));
+        // The blade stays where the simulation says it can hit; the handle trails to one side.
+        g.position.set(sx(p.x + p.w / 2), 0.68 * Math.min(1.3, size / 0.55), sz(p.y + p.h / 2));
       });
       balls.forEach((m, i) => {
         const b = s.balls[i];
-        m.visible = !!b;
+        m.visible = shadows[i].visible = !!b;
         if (!b) return;
-        // The height is for the eye only: the ball hops once on each half of the table.
-        const t = THREE.MathUtils.clamp((b.x + 8 - 44) / (COURT.w - 88), 0, 1);
-        m.position.set(sx(b.x + 8), 0.12 + Math.abs(Math.sin(t * Math.PI * 2)) * 0.34, sz(b.y + 8));
+        const h = hop(b.x + 8);
+        m.position.set(sx(b.x + 8), h, sz(b.y + 8));
+        const off = Math.abs(m.position.x) > 4.6;
+        shadows[i].visible = !off;
+        shadows[i].position.set(m.position.x, 0.014, m.position.z);
+        shadows[i].material.opacity = 0.65 - h * 0.45;
       });
       const tail = s.balls[0]?.trail || [];
       trail.forEach((m, i) => {
-        const t = tail[i];
-        m.visible = !!t;
-        if (!t) return;
-        const u = THREE.MathUtils.clamp((t.x + 8 - 44) / (COURT.w - 88), 0, 1);
-        m.position.set(sx(t.x + 8), 0.12 + Math.abs(Math.sin(u * Math.PI * 2)) * 0.34, sz(t.y + 8));
-        m.scale.setScalar(0.015 + (i / tail.length) * 0.06);
+        const t = tail[tail.length - 1 - i];
+        m.visible = !!t && i < 10 && i > 0;
+        if (!m.visible) return;
+        m.position.set(sx(t.x + 8), hop(t.x + 8), sz(t.y + 8));
+        m.scale.setScalar(0.06 * (1 - i / 11));
       });
       bits.forEach((m, i) => {
         const p = s.particles[i];
@@ -118,13 +139,24 @@ export function createCourt(host) {
         orb.rotation.set(1.1, time / 500, 0);
         orbMat.color.set(s.powerup.def.color);
       }
+      zone.visible = !!s.target;
+      if (s.target) {
+        const depth = 1.1, width = s.target.h / 100, x = sx(COURT.w) - depth / 2 - 0.05, z = sz(s.target.y);
+        zone.position.set(x, 0, z);
+        fill.scale.set(depth, width, 1);
+        [[0, -width / 2, depth, 0.07], [0, width / 2, depth, 0.07], [-depth / 2, 0, 0.07, width], [depth / 2, 0, 0.07, width]]
+          .forEach(([bx, bz, w, d], i) => { bars[i].position.set(bx, 0.012, bz); bars[i].scale.set(w, 1, d); });
+        fill.material.opacity = 0.22 + (s.flash || 0) * 0.5;
+      }
       intro = Math.max(0, intro - 0.022);
       sway += ((s.balls[0] && !reducedMotion() ? sz(s.balls[0].y + 8) * (mode === 'behind' ? 0.22 : 0) : 0) - sway) * 0.05;
       place();
-      const k = reducedMotion() ? 0 : s.shake / 100;
-      scene.position.set((Math.random() - 0.5) * k, 0, (Math.random() - 0.5) * k);
+      const k = reducedMotion() ? 0 : s.shake / 160;
+      camera.position.x += (Math.random() - 0.5) * k;
+      camera.position.y += (Math.random() - 0.5) * k;
       st.draw();
     },
+    setOrbit(v) { orbit = v; },
     dispose: st.dispose,
   };
 }
