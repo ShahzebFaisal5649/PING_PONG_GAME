@@ -2,6 +2,9 @@ import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { connectPglite, migrate, qualify } from '../server/db.js';
 import { handle } from '../server/app.js';
+import { simulate } from '../public/js/game/verify.js';
+import { play } from './play-match.js';
+import { rankedOptions } from '../public/js/shared/rules.js';
 
 let db;
 before(async () => { db = await migrate(await connectPglite()); });
@@ -40,16 +43,55 @@ test('sign up, sign in, sessions and sign out', async () => {
   assert.match(row.password_hash, /^scrypt\$/);
 });
 
-test('only ticketed matches with real time behind them are ranked', async () => {
+const choice = { context: 'quick', difficulty: 'medium', target: 3, deuce: false, powerups: true };
+
+test('a replayed match gives the same result as the one played', () => {
+  for (const ticket of ['seed-one', 'seed-two', 'seed-three']) {
+    const { game, proof } = play(ticket, { ...choice, target: 7 });
+    const again = simulate(rankedOptions({ ...choice, target: 7 }), ticket, proof.inputs);
+    assert.deepEqual([again.score, again.stats, again.points], [game.score, game.stats, game.points]);
+  }
+  assert.equal(simulate(rankedOptions(choice), 'x', [1, 0, 9999]), null);
+  assert.equal(simulate(rankedOptions(choice), 'x', [10, 0, -1]), null);   // never finishes
+  assert.equal(simulate(rankedOptions(choice), 'x', [1e9, 0, -1]), null);
+});
+
+test('only verified matches with real time behind them are ranked', async () => {
   const { cookie } = await call('POST', '/signup', { body: { name: 'Sam', password: 'long-enough-2' } });
-  assert.equal((await call('POST', '/matches', { cookie, body: { match: match('noticket01') } })).data.ranked, false);
-  const quick = (await call('POST', '/tickets', { cookie })).data.ticket;
-  assert.equal((await call('POST', '/matches', { cookie, body: { ticket: quick, match: match('tooquick01') } })).data.ranked, false);
-  const real = (await call('POST', '/tickets', { cookie })).data.ticket;
-  await db.query('update tickets set issued_at = issued_at - 60000 where id=$1', [real]);
-  assert.equal((await call('POST', '/matches', { cookie, body: { ticket: real, match: match('ranked0001') } })).data.ranked, true);
-  assert.equal((await call('POST', '/matches', { cookie, body: { ticket: real, match: match('reused0001') } })).data.ranked, false);
-  assert.equal((await call('POST', '/matches', { cookie, body: { match: match('bad000001', { left: 9 }) } })).status, 400);
+  const ticket = async (age = 600000) => {
+    const id = (await call('POST', '/tickets', { cookie })).data.ticket;
+    await db.query('update tickets set issued_at = issued_at - $2 where id=$1', [id, age]);
+    return id;
+  };
+  const send = body => call('POST', '/matches', { cookie, body });
+  assert.equal((await send({ match: match('noticket01') })).data.ranked, false);
+  assert.equal((await send({ ticket: await ticket(), match: match('noproof001') })).data.ranked, false);
+
+  let id = await ticket(0);
+  let run = play(id, choice);
+  assert.equal((await send({ ticket: id, match: run.match, proof: run.proof })).data.ranked, false, 'faster than real time');
+
+  id = await ticket();
+  run = play(id, choice);
+  const flipped = { ...run.match, id: 'flipped001', left: run.match.right, right: run.match.left, points: run.match.points.map(p => ({ ...p, w: p.w === 'left' ? 'right' : 'left' })) };
+  assert.equal((await send({ ticket: id, match: flipped, proof: run.proof })).data.ranked, false, 'score that was not played');
+
+  id = await ticket();
+  run = play(id, { ...choice, difficulty: 'easy' });
+  assert.equal((await send({ ticket: id, match: { ...run.match, id: 'harder0001', difficulty: 'insane' }, proof: run.proof })).data.ranked, false, 'played on another difficulty');
+
+  const other = await ticket();
+  assert.equal((await send({ ticket: other, match: { ...run.match, id: 'otherseed1' }, proof: run.proof })).data.ranked, false, 'log from another ticket');
+
+  id = await ticket();
+  run = play(id, choice);
+  const boosted = { ...run.match, id: 'boosted001', longest: 900, hits: 900 };
+  assert.equal((await send({ ticket: id, match: boosted, proof: run.proof })).data.ranked, true);
+  const [saved] = await db.query("select data, longest from matches where client_id='boosted001'");
+  assert.equal(saved.longest, run.game.stats.longest, 'figures come from the replay');
+  assert.equal(saved.data.hits, run.game.stats.hits);
+  assert.equal((await send({ ticket: id, match: { ...run.match, id: 'reused0001' }, proof: run.proof })).data.ranked, false);
+  assert.equal((await send({ match: match('bad000001', { left: 9 }) })).status, 400);
 
   const board = (await call('GET', '/leaderboard', { cookie, query: { board: 'points' } })).data;
   assert.equal(board.rows.length, 1);

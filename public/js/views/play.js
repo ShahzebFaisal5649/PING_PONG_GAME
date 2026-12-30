@@ -1,7 +1,8 @@
 // Match setup, the match itself and the result screen. Also used by the daily challenge and Circuit.
 import { $, $$, esc, clock, momentum, plural } from '../ui.js';
 import { state, saveProfile, recordMatch, ticket, uid } from '../store.js';
-import { COURT, DIFFICULTY, TABLES, BATS, OPPONENTS, ROUNDS, dailyChallenge } from '../shared/rules.js';
+import { COURT, DIFFICULTY, TABLES, BATS, OPPONENTS, ROUNDS, dailyChallenge, rankedOptions } from '../shared/rules.js';
+import { inputLog, seededRandom } from '../game/verify.js';
 import { createGame, STEP } from '../game/engine.js';
 import { createFlat } from '../game/flat.js';
 import { play as sound } from '../game/sound.js';
@@ -58,21 +59,22 @@ export function setupView(root, params) {
     startMatch(mode === 'practice'
       ? { context: 'practice', mode: 'practice', difficulty: q.difficulty, options: { mode: 'practice', ai: DIFFICULTY[q.difficulty], powerups: false }, target: 0, rival: 'The wall' }
       : { context: 'quick', mode, difficulty: q.difficulty, target: Number(q.target), rival: mode === '2p' ? 'Player 2' : 'Computer',
-        options: { mode, ai: DIFFICULTY[q.difficulty], target: Number(q.target), deuce: q.deuce, powerups: q.powerups } });
+        options: mode === '1p' ? rankedOptions({ context: 'quick', difficulty: q.difficulty, target: Number(q.target), deuce: q.deuce, powerups: q.powerups })
+          : { mode, ai: DIFFICULTY[q.difficulty], target: Number(q.target), deuce: q.deuce, powerups: q.powerups } });
   };
 }
 
 export function dailyConfig() {
   const d = dailyChallenge();
   return { context: 'daily', mode: '1p', difficulty: d.difficulty, target: d.target, day: d.day, rival: 'Daily rival',
-    options: { mode: '1p', ai: DIFFICULTY[d.difficulty], target: d.target, powerups: d.powerups, paddle: d.paddle || 1, rival: d.rival || 1, ball: d.ball || 1, drops: d.drops || 1, spin: d.spin || 1 } };
+    options: rankedOptions({ context: 'daily', difficulty: d.difficulty, target: d.target, day: d.day }) };
 }
 
 export function circuitConfig(draw) {
   const o = OPPONENTS.find(x => x.id === draw.path[draw.round]);
   const difficulty = ['medium', 'hard', 'insane'][draw.round];
   return { context: 'circuit', mode: '1p', difficulty, target: 5, opponent: o.id, rival: o.name, round: ROUNDS[draw.round],
-    options: { mode: '1p', ai: o, target: 5, deuce: true, powerups: false } };
+    options: rankedOptions({ context: 'circuit', difficulty, opponent: o.id }) };
 }
 
 // Takes over the screen for one match.
@@ -134,7 +136,7 @@ export async function startMatch(config) {
     clearTimeout(calloutTimer);
     if (ms) calloutTimer = setTimeout(() => { el.textContent = ''; }, ms);
   };
-  let game = null, tape = null, ticketId = null;
+  let game = null, tape = null, ticketId = null, log = null;
   const on = (type, value) => {
     if (drill && type === 'result') {
       $('[data-score="left"]', root).textContent = game.score;
@@ -159,7 +161,21 @@ export async function startMatch(config) {
     if (practice && type === 'rally') $('[data-score="left"]', root).textContent = game?.stats.hits ?? 0;
     if (state.profile.prefs.sound && ['hit', 'wall', 'score', 'powerup'].includes(type)) sound(type);
   };
-  game = drill ? createDrill(config.kind, on) : createGame(config.options, on);
+  // A ranked match is seeded by its ticket, so the ticket has to arrive before the game is built.
+  // A slow or missing server only means the match is not ranked.
+  if (config.mode === '1p' && !drill && state.user) {
+    callout('Get ready');
+    let left = false;
+    const abort = () => { left = true; };
+    addEventListener('hashchange', abort);
+    ticketId = await Promise.race([ticket(), new Promise(done => setTimeout(done, 4000, null))]);
+    removeEventListener('hashchange', abort);
+    if (left) { view.dispose(); root.remove(); document.body.classList.remove('playing'); return; }
+    callout('');
+    last = performance.now();
+  }
+  if (ticketId) log = inputLog();
+  game = drill ? createDrill(config.kind, on) : createGame(config.options, on, ticketId ? seededRandom(ticketId) : Math.random);
   if (!drill && !practice) tape = recorder(game);
 
   const paint = () => {
@@ -201,7 +217,7 @@ export async function startMatch(config) {
     if (y === null) return;
     const farHalf = view.isPortrait() ? e.clientY < r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
     const side = config.mode === '2p' && e.pointerType === 'touch' && farHalf ? 'right' : 'left';
-    input.pointer[side] = Math.max(0, Math.min(COURT.h, y));
+    input.pointer[side] = Math.round(Math.max(0, Math.min(COURT.h, y)));
   }
   view.canvas.addEventListener('pointermove', aim);
   view.canvas.addEventListener('pointerdown', aim);
@@ -294,7 +310,7 @@ export async function startMatch(config) {
       else { draw.round++; circuitLine = draw.round >= draw.path.length ? 'You won the Circuit.' : `Through to the ${ROUNDS[draw.round].toLowerCase()}.`; }
       saveProfile({ draw });
     }
-    const saved = await recordMatch(match, ticketId);
+    const saved = await recordMatch(match, ticketId, log && { inputs: log.data, powerups: !!config.options.powerups });
     if (!root.isConnected) return;
     const title = practice ? `${plural(match.longest, 'hit')} without a miss` : config.mode === '2p' ? `${victory ? 'Player 1' : 'Player 2'} wins` : victory ? 'You win' : `${config.rival} wins`;
     const savedText = { ranked: 'Saved to your account and counted on the leaderboards.', account: 'Saved to your account.', pending: 'Saved on this device. It will be sent when the server is reachable.', device: 'Saved on this device.' }[saved.saved];
@@ -322,11 +338,9 @@ export async function startMatch(config) {
     raf = requestAnimationFrame(frame);
     lag += Math.min(100, now - last);
     last = now;
-    for (; lag >= STEP; lag -= STEP) if (!paused) { game.step(input); tape?.sample(); }
+    for (; lag >= STEP; lag -= STEP) if (!paused) { if (game.phase !== 'over') log?.add(input); game.step(input); tape?.sample(); }
     if (!root.classList.contains('finished')) view.render(game, now);
   };
   raf = requestAnimationFrame(frame);
-  // The countdown gives the server time to issue the ticket; leaving early is already handled above.
-  if (config.mode === '1p') ticket().then(t => { ticketId = t; });
   if (location.hostname === 'localhost') window.__pong = { game, input };   // local test hook
 }

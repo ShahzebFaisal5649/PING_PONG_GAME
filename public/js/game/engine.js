@@ -13,6 +13,12 @@ export const POWERUPS = [
 ];
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+// Math.sin, cos and hypot may differ in the last digit between browsers and the server, which would
+// make a replayed match drift. Plain arithmetic does not. Accurate for the angles used here (under 1 rad).
+const sin = x => { const q = x * x; return x * (1 - q / 6 * (1 - q / 20 * (1 - q / 42 * (1 - q / 72 * (1 - q / 110))))); };
+const cos = x => { const q = x * x; return 1 - q / 2 * (1 - q / 12 * (1 - q / 30 * (1 - q / 56 * (1 - q / 90 * (1 - q / 132))))); };
+const length = (x, y) => Math.sqrt(x * x + y * y);
+
 export function createGame(options, emit = () => {}, random = Math.random) {
   const o = { mode: '1p', ai: DIFFICULTY.medium, target: 7, deuce: false, powerups: true, paddle: 1, rival: 1, ball: 1, drops: 1, spin: 1, lives: 3, ...options };
   const demoRally = o.mode === 'attract';
@@ -32,7 +38,7 @@ export function createGame(options, emit = () => {}, random = Math.random) {
   function makeBall(dir) {
     const speed = baseSpeed();
     const angle = (random() - 0.5) * Math.PI / 3;
-    return { x: W / 2 - 8, y: H / 2 - 8, size: CFG.ball, speed, vx: dir * speed * Math.cos(angle), vy: speed * Math.sin(angle), trail: [] };
+    return { x: W / 2 - 8, y: H / 2 - 8, size: CFG.ball, speed, vx: dir * speed * cos(angle), vy: speed * sin(angle), trail: [] };
   }
 
   function serve(dir) {
@@ -46,7 +52,7 @@ export function createGame(options, emit = () => {}, random = Math.random) {
   }
 
   function setSpeed(b, speed) {
-    const k = speed / (Math.hypot(b.vx, b.vy) || 1);
+    const k = speed / (length(b.vx, b.vy) || 1);
     b.vx *= k; b.vy *= k; b.speed = speed;
   }
 
@@ -112,8 +118,8 @@ export function createGame(options, emit = () => {}, random = Math.random) {
     const rel = clamp((b.y + b.size / 2 - (pad.y + pad.h / 2)) / (pad.h / 2), -1, 1);
     const angle = rel * (Math.PI / 3.8);
     b.speed = Math.min(b.speed + CFG.accel, CFG.maxSpeed);
-    b.vx = dir * b.speed * Math.cos(angle);
-    b.vy = b.speed * Math.sin(angle) + pad.vy * 0.14 * o.spin + (random() - 0.5) * 0.4;
+    b.vx = dir * b.speed * cos(angle);
+    b.vy = b.speed * sin(angle) + pad.vy * 0.14 * o.spin + (random() - 0.5) * 0.4;
     b.x = dir > 0 ? pad.x + pad.w + 0.5 : pad.x - b.size - 0.5;
     pad.sign = 0;
     emit('hit', side);
@@ -187,7 +193,7 @@ export function createGame(options, emit = () => {}, random = Math.random) {
       else if (b.vx > 0 && overlaps(b, s.right) && b.x - b.vx + b.size <= s.right.x + b.size / 2) bounce(b, s.right, -1, 'right');
 
       const p = s.powerup;
-      if (p && Math.hypot(p.x - b.x - 8, p.y - b.y - 8) < 30) applyPowerup(p.def);
+      if (p && length(p.x - b.x - 8, p.y - b.y - 8) < 30) applyPowerup(p.def);
 
       const out = b.x + b.size < 0 ? 'right' : b.x > W ? 'left' : null;
       if (!out) continue;

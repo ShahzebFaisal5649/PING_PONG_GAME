@@ -6,6 +6,7 @@ import { createGame } from '../public/js/game/engine.js';
 import { recorder, stateAt } from '../public/js/game/replay.js';
 import { connectPglite, migrate } from '../server/db.js';
 import { handle } from '../server/app.js';
+import { play } from './play-match.js';
 
 test('a round robin pairs everyone exactly once', () => {
   for (let n = 3; n <= 8; n++) {
@@ -81,12 +82,14 @@ test('a player card counts ranked matches only', async () => {
   assert.equal(card.played, 0);
   assert.equal(card.rank, null);
   const ticket = (await call('POST', '/tickets', { cookie })).data.ticket;
-  await db.query('update tickets set issued_at = issued_at - 60000 where id=$1', [ticket]);
-  await call('POST', '/matches', { cookie, body: { ticket, match: { ...match, id: 'cardmatch02' } } });
+  await db.query('update tickets set issued_at = issued_at - 600000 where id=$1', [ticket]);
+  const run = play(ticket, { context: 'quick', difficulty: 'easy', target: 3, deuce: false, powerups: false });
+  const sent = await call('POST', '/matches', { cookie, body: { ticket, match: { ...run.match, id: 'cardmatch02' }, proof: run.proof } });
+  assert.equal(sent.data.ranked, true);
   card = (await call('GET', '/player', { query: { name: 'Card Player' } })).data;
   assert.equal(card.played, 1);
   assert.equal(card.rank, 1);
-  assert.deepEqual(card.byDifficulty.easy, [1, 1]);
+  assert.deepEqual(card.byDifficulty.easy, [run.match.left > run.match.right ? 1 : 0, 1]);
   assert.equal(JSON.stringify(card).includes('password'), false);
   assert.equal((await call('GET', '/player', { query: { name: 'Nobody' } })).status, 404);
   await db.close();

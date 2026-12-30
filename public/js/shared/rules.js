@@ -47,7 +47,7 @@ export function newDraw(seed = Date.now()) {
     path: [pick(OPPONENTS.slice(0, 3)).id, pick(OPPONENTS.slice(3, 6)).id, 'atlas'] };
 }
 
-function seeded(text) {
+export function seeded(text) {
   let h = 2166136261;
   for (const c of text) h = Math.imul(h ^ c.charCodeAt(0), 16777619);
   return () => {
@@ -74,6 +74,28 @@ export function dailyChallenge(day = dayKey()) {
 }
 
 export const won = m => m.left > m.right;
+
+export const TARGETS = [3, 5, 7, 10];
+
+// The game settings of a match against the computer. The browser plays with them and the server
+// replays with them, so a ranked result cannot claim one difficulty and be played on another.
+export function rankedOptions({ context, difficulty, target, deuce, powerups, opponent, day }) {
+  if (context === 'quick') {
+    if (!DIFFICULTY[difficulty] || !TARGETS.includes(target)) return null;
+    return { mode: '1p', ai: DIFFICULTY[difficulty], target, deuce: !!deuce, powerups: !!powerups };
+  }
+  if (context === 'circuit') {
+    const i = OPPONENTS.findIndex(o => o.id === opponent);
+    if (i < 0 || difficulty !== (i < 3 ? 'medium' : i < 6 ? 'hard' : 'insane')) return null;
+    return { mode: '1p', ai: OPPONENTS[i], target: 5, deuce: true, powerups: false };
+  }
+  if (context === 'daily' && day) {
+    const d = dailyChallenge(day);
+    if (difficulty !== d.difficulty || target !== d.target) return null;
+    return { mode: '1p', ai: DIFFICULTY[d.difficulty], target: d.target, powerups: d.powerups, paddle: d.paddle || 1, rival: d.rival || 1, ball: d.ball || 1, drops: d.drops || 1, spin: d.spin || 1 };
+  }
+  return null;
+}
 
 export function xpFor(m) {
   if (m.mode === '2p') return 15;

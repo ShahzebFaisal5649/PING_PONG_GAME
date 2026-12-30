@@ -142,7 +142,7 @@ export function readNotes(clear) {
   changed();
 }
 
-// A server ticket taken before the match makes its result eligible for the leaderboards.
+// A server ticket taken before the match seeds it and makes its result eligible for the leaderboards.
 export async function ticket() {
   if (!state.user) return null;
   return api('POST', 'tickets', {}).then(r => r.ticket, () => null);
@@ -159,7 +159,7 @@ async function flush() {
 }
 
 // Returns what changed, so the result screen can show it.
-export async function recordMatch(match, ticketId) {
+export async function recordMatch(match, ticketId, proof) {
   const before = progress(state.matches);
   state.matches = [match, ...state.matches].slice(0, 500);
   const after = progress(state.matches);
@@ -169,7 +169,7 @@ export async function recordMatch(match, ticketId) {
 
   let saved = 'device';
   if (state.user) {
-    const item = { match, ticket: ticketId };
+    const item = { match, ticket: ticketId, proof };
     try {
       const out = await api('POST', 'matches', item);
       match.ranked = out.ranked;

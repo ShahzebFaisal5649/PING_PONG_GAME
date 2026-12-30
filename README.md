@@ -33,10 +33,12 @@ npm test
 Set `PGLITE_DIR` to keep local data between restarts.
 
 ## Deploy
-Vercel serves `public/` and runs `api/index.js`. Set `DATABASE_URL` to a Postgres connection string. All tables are created in the `pong` schema on first use. Without it the game still works signed out and the account pages say accounts are unavailable. No new environment variables or schema changes are needed for this version.
+Vercel serves `public/` and runs `api/index.js`. Set `DATABASE_URL` to a Postgres connection string. All tables are created in the `pong` schema on first use. Without it the game still works signed out and the account pages say accounts are unavailable. No new environment variables or schema changes are needed for this version. A page that was already open during a deploy plays unranked until it is reloaded.
 
 ## Limits
-- A match counts for the leaderboards only if the player is signed in, it was against the computer, and the server issued a ticket before it started with enough time passing. Scores are still reported by the browser, so a determined person could submit a false one.
+- A match counts for the leaderboards only if the player is signed in, it was against the computer, and the server can verify it. The server issues a ticket that seeds the match, the browser records the input for every step, and the server replays those steps with the same engine. The score, rally, hits and time shown on the leaderboards come from that replay, and at least that much real time must have passed.
+- Verification proves the result was produced by the game's own rules, not that a person produced it: a program that plays the game (or works out the inputs in advance) would still be accepted.
+- Results ranked before replay verification stay on the leaderboards.
 - Replays stay in the browser that played them.
 - A club night is one per device (or per account when signed in).
 - Saving a replay as video needs a browser with MediaRecorder.

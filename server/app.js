@@ -2,7 +2,8 @@
 import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 import { getDb } from './db.js';
-import { cleanMatch, dailyChallenge, dayKey, xpFor, DIFFICULTY } from '../public/js/shared/rules.js';
+import { cleanMatch, rankedOptions, dayKey, xpFor, DIFFICULTY } from '../public/js/shared/rules.js';
+import { simulate } from '../public/js/game/verify.js';
 
 const scryptAsync = promisify(scrypt);
 const COOKIE = 'pong_session';
@@ -63,14 +64,19 @@ async function account(db, user) {
   };
 }
 
-// A match only counts for the leaderboards when the server issued a ticket before it began and
-// enough time has really passed. Scores still come from the player's browser.
-async function redeem(db, user, ticket, match) {
-  if (typeof ticket !== 'string') return false;
+// A match only counts for the leaderboards when the server issued a ticket before it began, the
+// recorded input replays to the claimed score, and enough time has really passed. Returns the match
+// with the replay's own figures, or null.
+async function redeem(db, user, ticket, match, proof) {
+  if (typeof ticket !== 'string') return null;
   const [row] = await db.query('delete from tickets where id=$1 and user_id=$2 returning issued_at', [ticket, user.id]);
-  if (!row) return false;
-  const elapsed = (Date.now() - row.issued_at) / 1000;
-  return match.mode === '1p' && elapsed + 3 >= match.duration && elapsed >= match.points.length * 2;
+  if (!row || match.mode !== '1p') return null;
+  const options = rankedOptions({ ...match, powerups: proof?.powerups === true });
+  const game = options && simulate(options, ticket, proof?.inputs);
+  if (!game || game.score.left !== match.left || game.score.right !== match.right) return null;
+  const duration = Math.max(1, Math.round(game.stats.ticks / 60));
+  if ((Date.now() - row.issued_at) / 1000 + 3 < duration) return null;
+  return { ...match, longest: game.stats.longest, hits: game.stats.hits, powerups: game.stats.powerups, duration, points: game.points };
 }
 
 async function saveMatch(db, user, match, ranked) {
@@ -213,13 +219,9 @@ const routes = {
       const match = cleanMatch(body.match);
       if (typeof match === 'string') fail(400, match);
       if (match.context === 'daily' && ![dayKey(), dayKey(Date.now() - 864e5)].includes(match.day)) match.day = '';
-      let ranked = await redeem(db, me, body.ticket, match);
-      if (match.context === 'daily') {
-        const rule = match.day && dailyChallenge(match.day);
-        ranked &&= !!rule && rule.target === match.target && rule.difficulty === match.difficulty;
-      }
-      await saveMatch(db, me, match, ranked);
-      return { ranked };
+      const checked = await redeem(db, me, body.ticket, match, body.proof);
+      await saveMatch(db, me, checked || match, !!checked);
+      return { ranked: !!checked };
     },
   },
   // Matches played while signed out. They count towards your own record, never the leaderboards.
